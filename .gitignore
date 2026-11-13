@@ -1,7 +1,7 @@
 # real submissions: a local test corpus only, never commit
 submitted-tests/
 
-node_modules/
+node_modules
 dist/
 *.local
 *.log
