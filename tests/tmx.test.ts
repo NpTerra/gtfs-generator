@@ -4,6 +4,7 @@
 import { createDecipheriv, createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import * as M from '../src/lib/model'
+import { readZip } from '../src/lib/submission'
 import { buildTmxTestFiles, toTmx } from '../src/lib/tmx'
 import * as zip from '../src/lib/zip'
 
@@ -105,6 +106,23 @@ describe('.tmx export', () => {
     const anySnapshot = (n: string) => n.replace(/snapshots\/[^/]+/, 'snapshots/*')
     for (const folder of ['arrange-tmx/', 'assert-tmx/'])
       expect(names.filter(n => n.startsWith(folder)).map(n => anySnapshot(n.slice(folder.length)))).toEqual(sealed.map(anySnapshot))
+  })
+
+  it('reads a generated test case back: Generate with the TMX switch, then Import', async () => {
+    const tc = M.defaultTestCase()
+    tc.arrange.stations.push(M.makeStation(4, 'Déli, "pu"', 30, 5))
+    tc.arrange.lines.push({ id: 2, name: 'Long', shortName: 'N-1', color: '#FF00FF', type: 1, stops: [] })
+    ;[4, 2, 4].forEach(id => M.appendStop(tc.arrange.lines[1], id))
+    const generated = zip.create((await buildTmxTestFiles(tc)).map(f => ({ ...f, name: `my_test/${f.name}` })))
+    const { cases, failed } = await readZip('all.zip', await zip.read(generated))
+    expect(failed).toEqual([])
+    const [back] = cases
+    expect(back.act).toBe(tc.act)
+    for (const [ours, read] of [[tc.arrange, back.arrange], [tc.expected.model, back.expected.model]]) {
+      expect(read.stations.map(s => [s.name, s.lat, s.lon])).toEqual(ours.stations.map(s => [s.name, s.lat, s.lon]))
+      expect(read.lines.map(l => [l.shortName, l.color, l.stops.map(st => st.stationId)]))
+        .toEqual(ours.lines.map(l => [M.tmxLineName(l), l.color, l.stops.map(st => st.stationId)]))
+    }
   })
 
 })

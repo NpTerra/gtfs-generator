@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import * as M from '../src/lib/model'
-import { toTmx } from '../src/lib/tmx'
+import { fromTmx, toTmx } from '../src/lib/tmx'
 
 const extensionPath = process.env.TMX_EXTENSION
 
@@ -194,6 +194,14 @@ describe.skipIf(!extensionPath)('.tmx export against the Transport Map Editor', 
       expect(ours.eocd.signature).toBe(0x06054b50)
       // every entry in the same place, with the same headers and, but for IDs and times, the same text
       expect(normalize(ours.entries)).toEqual(normalize(their.entries))
+    })
+
+    it(`imports a file their editor saved: ${label}`, async () => {
+      const map = make(), read = await fromTmx(await theirs(ext, map))
+      expect(read.stations.map(s => [s.name, s.lat, s.lon])).toEqual(map.stations.map(s => [s.name, s.lat, s.lon]))
+      const stationName = (m: M.Model, id: number) => m.stations.find(s => s.id === id)!.name
+      expect(read.lines.map(l => [l.shortName, l.color, l.stops.map(st => stationName(read, st.stationId))]))
+        .toEqual(map.lines.map(l => [M.tmxLineName(l), l.color, l.stops.map(st => stationName(map, st.stationId))]))
     })
 
     it(`times the history in the editor's order: ${label}`, async () => {

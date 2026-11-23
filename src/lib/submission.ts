@@ -1,8 +1,10 @@
 // Submissions <-> test cases. A submission is one folder with comment.txt,
-// act.txt, arrange.zip and assert.zip or assert.txt (what Generate writes).
+// act.txt, arrange.zip and assert.zip or assert.txt (what Generate writes), or
+// with the TMX switch arrange.tmx and assert.tmx.
 import * as gtfs from './gtfs'
 import * as M from './model'
 import type { TestCase } from './model'
+import { fromTmx } from './tmx'
 import * as zip from './zip'
 
 export interface ZipContents {
@@ -27,7 +29,7 @@ export async function readZip(zipName: string, entries: Record<string, Uint8Arra
     try { out.cases.push(M.fromJSON(dec.decode(entries[path]))) } catch { out.failed.push(path) }
   }
 
-  const dirs = [...new Set(paths.filter(p => ['act.txt', 'arrange.zip'].includes(baseName(p))).map(dirName))]
+  const dirs = [...new Set(paths.filter(p => ['act.txt', 'arrange.zip', 'arrange.tmx'].includes(baseName(p))).map(dirName))]
   for (const dir of dirs) {
     const files = Object.fromEntries(paths.filter(p => dirName(p) === dir).map(p => [baseName(p), entries[p]]))
     const name = dir ? baseName(dir) : zipName.replace(/\.zip$/i, '')
@@ -53,9 +55,10 @@ export async function fromSubmission(name: string, files: Record<string, Uint8Ar
     const { model, agency } = gtfs.importGTFS(await zip.read(files['arrange.zip']))
     tc.arrange = model
     if (agency) tc.agency = agency
-  }
+  } else if (files['arrange.tmx']) tc.arrange = await fromTmx(files['arrange.tmx'])
   if (files['assert.txt']) Object.assign(tc.expected, { type: 'exception', exception: text('assert.txt') })
   else if (files['assert.zip']) tc.expected.model = gtfs.importGTFS(await zip.read(files['assert.zip'])).model
+  else if (files['assert.tmx']) tc.expected.model = await fromTmx(files['assert.tmx'])
   return tc
 }
 

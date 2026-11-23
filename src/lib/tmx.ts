@@ -10,7 +10,8 @@
 // the zip is written the way the extension's JSZip writes it. The manifest has exactly its fields
 // (nothing of ours for a plagiarism check to trip over). Their editor opens and keeps
 // editing such a file like any other.
-import { type Model, type TestCase, tmxLineName } from './model'
+import * as csv from './csv'
+import { appendStop, emptyModel, type Line as ModelLine, makeStation, type Model, setStationGPS, type TestCase, tmxLineName } from './model'
 import * as zip from './zip'
 
 const KEY_TEXT = 'tmx-global-static-key-v1'
@@ -104,9 +105,12 @@ export function tmxFiles(model: Model, now = new Date(), uuid = () => crypto.ran
   ]
 }
 
+const aesKey = async (usage: KeyUsage) =>
+  crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(KEY_TEXT)), 'AES-GCM', false, [usage])
+
 // the envelope; WebCrypto's AES-GCM output is the ciphertext with the 16-byte tag at its end
 async function seal(archive: Uint8Array): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode(KEY_TEXT)), 'AES-GCM', false, ['encrypt'])
+  const key = await aesKey('encrypt')
   const iv = crypto.getRandomValues(new Uint8Array(12))
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, archive as Uint8Array<ArrayBuffer>))
   const tag = sealed.subarray(sealed.length - 16), body = sealed.subarray(0, sealed.length - 16)
@@ -120,4 +124,37 @@ async function seal(archive: Uint8Array): Promise<Uint8Array> {
   const out = new Uint8Array(head.length + iv.length + tag.length + body.length)
   out.set(head); out.set(iv, 17); out.set(tag, 17 + iv.length); out.set(body, 17 + iv.length + tag.length)
   return out
+}
+
+// A .tmx file's map, read back the way the course's parser reads it: only current/*.csv (the
+// history isn't needed), each line's stops in sequence order. A line's one name becomes its short
+// name, as the TMX switch edits it
+export async function fromTmx(file: Uint8Array): Promise<Model> {
+  const view = new DataView(file.buffer, file.byteOffset, file.byteLength)
+  if (new TextDecoder().decode(file.subarray(0, 4)) !== 'TMX1' || view.getUint8(4) !== 1) throw new Error('not a .tmx file')
+  const ivLen = view.getUint32(5), tagLen = view.getUint32(9), bodyLen = view.getUint32(13)
+  const iv = file.slice(17, 17 + ivLen), tagAndBody = file.subarray(17 + ivLen, 17 + ivLen + tagLen + bodyLen)
+  // WebCrypto wants the tag after the ciphertext, the envelope has it before
+  const sealed = new Uint8Array(bodyLen + tagLen)
+  sealed.set(tagAndBody.subarray(tagLen)); sealed.set(tagAndBody.subarray(0, tagLen), bodyLen)
+  const archive = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await aesKey('decrypt'), sealed))
+  const files = await zip.read(archive, name => name.startsWith('current/'))
+  const table = (name: string) => files[`current/${name}.csv`] ? csv.parse(new TextDecoder().decode(files[`current/${name}.csv`])) : []
+
+  const model = emptyModel()
+  const stationId = new Map<string, number>()
+  for (const row of table('stops')) {
+    const station = makeStation(model.stations.length + 1, row.name, 0, 0)
+    setStationGPS(station, Number(row.latitude), Number(row.longitude))
+    model.stations.push(station)
+    stationId.set(row.uuid, station.id)
+  }
+  const connections = table('connections').sort((a, b) => Number(a.sequence) - Number(b.sequence))
+  for (const row of table('lines')) {
+    const line: ModelLine = { id: model.lines.length + 1, name: '', shortName: row.name, color: row.color, type: 1, stops: [] }
+    for (const c of connections)
+      if (c.line_uuid === row.uuid && stationId.has(c.stop_uuid)) appendStop(line, stationId.get(c.stop_uuid)!)
+    model.lines.push(line)
+  }
+  return model
 }
