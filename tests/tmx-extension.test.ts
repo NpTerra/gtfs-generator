@@ -6,9 +6,9 @@
 // dist/extension.js (unzip the .vsix), as an absolute path:
 //   TMX_EXTENSION=/path/to/extension/dist/extension.js npx vitest run tests/tmx-extension.test.ts
 import { createDecipheriv, createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import * as M from '../src/lib/model'
@@ -125,7 +125,7 @@ function times(entries: ReturnType<typeof unpack>['entries']) {
   const text = (name: string) => entries.find(e => e.name === name)!.text
   const manifest = JSON.parse(text('manifest.json'))
   const snapshots = JSON.parse(text('history/snapshot-index.json')).snapshots
-  const events = text('history/events.jsonl').trim().split('\n').map(l => JSON.parse(l))
+  const events = text('history/events.jsonl').split('\n').filter(Boolean).map(l => JSON.parse(l))
   return [manifest.createdAt, snapshots[0].timestamp, ...events.map(e => e.timestamp), manifest.savedAt, snapshots[1].timestamp].map(Date.parse)
 }
 
@@ -139,15 +139,23 @@ const line = (id: number, shortName: string, name: string, color: string, statio
   ({ id, shortName, name, color, type: 3, stops: stations.map(stationId => ({ stationId, arrival: '', departure: '' })) })
 const model = (stations: M.Station[], lines: M.Line[]): M.Model => ({ stations, lines, calendars: [], trips: [] })
 
-// a bigger map, the same every run: 30 stations on a grid around Budapest, 5 lines across them
-function grid(): M.Model {
+// a bigger map, the same every run: stations scattered around Budapest, lines of random stops across them
+function grid(stationCount: number, lineCount: number, stopsPerLine: number): M.Model {
   let seed = 7
   const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647
-  const stations = Array.from({ length: 30 }, (_, i) => station(i + 1, `Stop ${i + 1}`, 47.4 + next() / 10, 19 + next() / 10))
-  const lines = Array.from({ length: 5 }, (_, i) =>
-    line(i + 1, `${i + 1}`, `Line ${i + 1}`, M.LINE_COLORS[i], Array.from({ length: 6 + i }, () => 1 + Math.floor(next() * 30)).filter((s, j, all) => s !== all[j - 1])))
+  const stations = Array.from({ length: stationCount }, (_, i) => station(i + 1, `Stop ${i + 1}`, 47.4 + next() / 10, 19 + next() / 10))
+  const lines = Array.from({ length: lineCount }, (_, i) =>
+    line(i + 1, `${i + 1}`, `Line ${i + 1}`, M.LINE_COLORS[i % M.LINE_COLORS.length],
+      Array.from({ length: stopsPerLine + i }, () => 1 + Math.floor(next() * stationCount)).filter((s, j, all) => s !== all[j - 1])))
   return model(stations, lines)
 }
+
+// the Example Models project's maps: each example's arrange, and its expected map if it has one
+const EXAMPLES = join(__dirname, '..', 'examples')
+const examples = readdirSync(EXAMPLES).filter(f => f.endsWith('.json')).flatMap((file): [string, () => M.Model][] => {
+  const tc = M.fromJSON(readFileSync(join(EXAMPLES, file), 'utf8'))
+  return [[`${file}, arrange`, () => tc.arrange], ...tc.expected.type === 'model' ? [[`${file}, expected`, () => tc.expected.model] as [string, () => M.Model]] : []]
+})
 
 const MAPS: [string, () => M.Model][] = [
   ['the default test case', () => M.defaultTestCase().arrange],
@@ -156,7 +164,21 @@ const MAPS: [string, () => M.Model][] = [
       station(3, 'Blaha Lujza tér', 47.496_5, 19.070_4), station(4, 'Lima', -12.046_374, -77.042_793), station(5, 'Alone', 0, 0)],
     [line(1, 'M2', 'Déli – Örs', '#FF0000', [1, 2, 3]), line(2, '', 'Night 7', '#0055aa', [3, 2, 4]), line(3, 'E', '', '#00AA55', [])],
   )],
-  ['30 stations, 5 lines', grid],
+  ['30 stations, 5 lines', () => grid(30, 5, 6)],
+  // over 250 edits: the history gets a snapshot every 250 (SNAPSHOT_EVERY), as theirs does
+  ['120 stations, 12 lines: snapshots within the history', () => grid(120, 12, 14)],
+  ['an empty map', () => model([], [])],
+  ['stations and no lines', () => model([station(1, 'A', 47.5, 19.05), station(2, 'B', 47.51, 19.06)], [])],
+  ['a one-stop line, a loop, a line there and back', () => model(
+    [station(1, 'A', 47.5, 19.05), station(2, 'B', 47.51, 19.06), station(3, 'C', 47.52, 19.04)],
+    [line(1, '1', '', '#AABBCC', [2]), line(2, '2', '', '#FF00FF', [1, 2, 3, 1]), line(3, '3', '', '#3355FF', [1, 2, 3, 2, 1])],
+  )],
+  ['names and coordinates at the edges', () => model(
+    [station(1, 'Őrház utca – Űrhajós köz', 85, 179.999_999), station(2, '東京駅 🚇', -85, -179.999_999), station(3, 'x'.repeat(200), 0, 0),
+      station(4, ' spaces around ', 47.123_456, 19.000_001), station(5, 'semi;colon\ttab', -0.000_001, 0.000_001)],
+    [line(1, 'Ő-1', 'Hosszú név, "idézőjelekkel"', '#abcdef', [1, 2, 3, 4, 5]), line(2, '🚇', '', '#000000', [5, 4])],
+  )],
+  ...examples,
 ]
 
 describe.skipIf(!extensionPath)('.tmx export against the Transport Map Editor', () => {
@@ -190,8 +212,10 @@ describe.skipIf(!extensionPath)('.tmx export against the Transport Map Editor', 
       const document = await editor.openCustomDocument(uri)
       expect(document.data.snapshots).toHaveLength(2) // ours, not an empty map in its place
       expect(document.data.stops.map((s: { name: string }) => s.name)).toEqual(map.stations.map(s => s.name))
-      const first = document.data.stops[0]
-      const moved = editor.executeCommand(document.data, 'update-stop', { stopUuid: first.uuid, latitude: first.latitude + 0.001 })
+      const first = document.data.stops[0] // moved, or on an empty map a first one added
+      const moved = first
+        ? editor.executeCommand(document.data, 'update-stop', { stopUuid: first.uuid, latitude: first.latitude + 0.001 })
+        : editor.executeCommand(document.data, 'add-stop', { name: 'A', latitude: 47.5, longitude: 19.05 })
       expect(moved.success).toBe(true)
       document.data = moved.document
       await editor.saveCustomDocument(document)
