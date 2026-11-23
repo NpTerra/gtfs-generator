@@ -63,6 +63,8 @@ The built `dist/` must be served over http (ES modules don't load from `file://`
 
 **Tests** (`tests/`): every example must validate, survive a JSON round trip and generate; `feed.test.ts` covers importing from a real-world-style GTFS feed, `storage.test.ts` the browser storage (on an in-memory IndexedDB). If you keep real, accepted submissions in a local `submitted-tests/` folder (one directory per test with `act.txt`, `arrange.zip`, …), each one is also imported, regenerated and compared with the original. That folder is gitignored and never enters the Docker image.
 
+`tmx-extension.test.ts` builds the same maps in the course's Transport Map Editor, through the commands its own editor runs, and compares its saved `.tmx` with ours, down to the zip headers: only the IDs and times may differ. The extension's code isn't in this repository, so these tests are skipped unless `TMX_EXTENSION` names its `dist/extension.js` (unzip the `.vsix`), as an absolute path: `TMX_EXTENSION=/path/to/extension/dist/extension.js npm test`.
+
 **Examples** (`examples/`): the *Example Models* project, as plain test-case `.json` files (exactly what Export JSON produces). They are bundled at build time, so adding one means committing the file and redeploying; browsers that already have the project see it after *Reset Example Models*.
 
 ### Hosting
