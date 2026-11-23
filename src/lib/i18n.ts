@@ -26,6 +26,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "map.measureNext": "Click the second station or point (Esc to stop).",
     "map.picking": "Click stations to add them as stops to \"{name}\"",
     "map.exceptionMsg": "The expected result is the exception \"{name}\", so there is no expected model to draw. Switch back to the Arrange tab.",
+    "map.drop": "Drop a GTFS zip or a .tmx file to replace the {target} model",
 
     "popup.phone": "The agency phone number is not set!\n\nEnter the phone number you were assigned for the course in the Agency section. Generating is blocked until then.",
 
@@ -131,6 +132,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "map.measureNext": "Kattints a második állomásra vagy pontra (Esc: kilépés).",
     "map.picking": "Kattints az állomásokra, hogy megállóként a(z) „{name}” vonalhoz add őket",
     "map.exceptionMsg": "Az elvárt eredmény a(z) „{name}” kivétel, így nincs kirajzolható elvárt modell. Válts vissza az Arrange fülre.",
+    "map.drop": "Engedj ide egy GTFS zipet vagy .tmx fájlt: lecseréli a(z) {target} modellt",
 
     "popup.phone": "Nincs beállítva az agency telefonszám!\n\nÍrd be az Agency szekcióban a tárgyból kapott telefonszámot. Amíg nincs kitöltve, a generálás nem fut le.",
 

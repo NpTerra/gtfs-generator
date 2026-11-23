@@ -3,7 +3,7 @@
 import {
   Columns2Icon, LassoIcon, LayersIcon, MaximizeIcon, PlusIcon, Redo2Icon, RouteIcon, RulerIcon, SquareDashedMousePointerIcon, TagIcon, Undo2Icon,
 } from '@lucide/vue'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import CompareDialog from '@/components/CompareDialog.vue'
 import MapView from '@/components/MapView.vue'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   addStation, canEdit, canRedo, canUndo, editableModel, pickLine, pickLineId, redo, setTab, tab, tc, undo,
 } from '@/composables/useEditor'
+import { importIntoModel } from '@/composables/useFileActions'
 import { measure, measured, toggleMeasure } from '@/composables/useMeasure'
 import { freeSpot, labelMode, lineHover, selectTool, showArrangeGhost, type LabelMode } from '@/composables/useViewport'
 import { t } from '@/lib/i18n'
@@ -32,6 +33,16 @@ function toggleTool(tool: 'rect' | 'lasso') {
 function addStationHere() {
   const p = freeSpot(editableModel.value.stations)
   addStation(p.x, p.y)
+}
+
+// a GTFS zip or a .tmx dropped on the map replaces the open model; enter/leave also fire for every
+// child crossed, so count them
+const dragDepth = ref(0)
+const dropping = computed(() => dragDepth.value > 0)
+function onDrop(ev: DragEvent) {
+  dragDepth.value = 0
+  const file = ev.dataTransfer?.files[0]
+  if (file) importIntoModel(file)
 }
 </script>
 
@@ -114,8 +125,18 @@ function addStationHere() {
       </div>
     </div>
 
-    <div class="relative min-h-0 flex-1">
+    <div
+      class="relative min-h-0 flex-1" :class="dropping && 'ring-2 ring-ring ring-inset'"
+      @dragenter.prevent="dragDepth++" @dragover.prevent @dragleave="dragDepth = Math.max(0, dragDepth - 1)" @drop.prevent="onDrop"
+    >
       <MapView ref="map" />
+
+      <div
+        v-if="dropping"
+        class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/70 p-8 text-center text-sm font-medium"
+      >
+        {{ t('map.drop', { target: tab === 'expected' ? 'Expected' : 'Arrange' }) }}
+      </div>
 
       <div
         v-if="!canEdit"

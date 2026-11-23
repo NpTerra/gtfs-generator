@@ -6,9 +6,9 @@ import { t } from '@/lib/i18n'
 import * as gtfs from '@/lib/gtfs'
 import * as M from '@/lib/model'
 import { allSubmissions, readZip } from '@/lib/submission'
-import { buildTmxTestFiles } from '@/lib/tmx'
+import { buildTmxTestFiles, fromTmx } from '@/lib/tmx'
 import * as zip from '@/lib/zip'
-import { format, output, type Output, problems, tc } from './useEditor'
+import { format, output, type Output, problems, replaceModel, tab, tc } from './useEditor'
 import { openGtfsImport } from './useGtfsImport'
 import { showPanel } from './usePanels'
 import { addFile, allTestCases, currentProject } from './useProject'
@@ -46,6 +46,23 @@ export function pickAndImport() {
   Object.assign(input, { type: 'file', multiple: true, accept: '.json,.zip' })
   input.onchange = () => importFiles(input.files ?? [])
   input.click()
+}
+
+// A GTFS feed or a .tmx dropped on the map replaces the open model (Arrange or Expected). A feed
+// opens the route picker first, as Import from GTFS does
+export async function importIntoModel(file: File) {
+  if (!file.name.toLowerCase().endsWith('.tmx')) return void openGtfsImport(file)
+  try {
+    const model = await fromTmx(new Uint8Array(await file.arrayBuffer()))
+    const over = M.countsOverLimit(model)
+    if (over.length) return void toast.error(t('toast.importTooBig', { details: over.map(o => `${o.n} ${t('count.' + o.what)} (max ${o.max})`).join(', ') }))
+    const target = tab.value
+    replaceModel(target, model)
+    toast.success(t('toast.importedRoutes', { n: model.lines.length, stations: model.stations.length, target: target === 'expected' ? 'Expected' : 'Arrange' }))
+  } catch (err) {
+    console.error(err)
+    toast.error(t('toast.importFailed', { msg: (err as Error).message }))
+  }
 }
 
 // Each test case found becomes a new project file (the last one is opened):
