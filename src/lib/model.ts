@@ -348,17 +348,17 @@ function validateModel(model: Model, label: string, problems: Problem[], format:
   for (const l of model.lines) {
     if (lineIds.has(l.id)) problems.push({ level: 'error', text: t('v.dupLine', { label, id: l.id }) })
     lineIds.add(l.id)
-    if (l.stops.length < 2) problems.push({ level: 'warning', text: t('v.fewStops', { label, name: l.name }) })
+    if (l.stops.length < 2) problems.push({ level: 'warning', text: t('v.fewStops', { label, name: l.name || l.shortName }) })
     if (format === 'tmx' && !tmxLineName(l).trim()) problems.push({ level: 'error', text: t('v.lineNoName', { label, id: l.id }) })
     if (format === 'tmx' && !/^#[0-9a-fA-F]{6}$/.test(l.color)) problems.push({ level: 'error', text: t('v.lineColor', { label, id: l.id }) })
     l.stops.forEach((st, i) => {
       if (!stationIds.has(st.stationId))
-        problems.push({ level: 'error', text: t('v.stopMissingStation', { label, name: l.name, n: i + 1, id: st.stationId }) })
+        problems.push({ level: 'error', text: t('v.stopMissingStation', { label, name: l.name || l.shortName, n: i + 1, id: st.stationId }) })
       if (format === 'tmx') return // no times in a .tmx
       if (normalizeTime(st.arrival) === null)
-        problems.push({ level: 'error', text: t('v.badArrival', { label, name: l.name, n: i + 1, time: st.arrival }) })
+        problems.push({ level: 'error', text: t('v.badArrival', { label, name: l.name || l.shortName, n: i + 1, time: st.arrival }) })
       if (normalizeTime(st.departure) === null)
-        problems.push({ level: 'error', text: t('v.badDeparture', { label, name: l.name, n: i + 1, time: st.departure }) })
+        problems.push({ level: 'error', text: t('v.badDeparture', { label, name: l.name || l.shortName, n: i + 1, time: st.departure }) })
     })
   }
 
@@ -383,7 +383,7 @@ function validateModel(model: Model, label: string, problems: Problem[], format:
 
   for (const l of model.lines)
     if (l.stops.length > 0 && !model.trips.some(trip => trip.line === l.id))
-      problems.push({ level: 'warning', text: t('v.lineNoTrips', { label, name: l.name }) })
+      problems.push({ level: 'warning', text: t('v.lineNoTrips', { label, name: l.name || l.shortName }) })
 
   return calendarIds
 }
