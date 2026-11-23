@@ -47,8 +47,8 @@ function loadExtension(path: string) {
 type Extension = ReturnType<typeof loadExtension>
 
 // The map as made in their editor: "New TMX File" (an empty map, saved at once), opened, its stops
-// added, then its lines (empty at first) and their stops in order, then saved. Lines start empty
-// so the events come in our export's order: stops, lines, connections
+// added, then each line as its UI makes one (from the stop clicked first, then the next ones in
+// order), then saved. A line without stops can't be made in its UI; the command allows it
 async function theirs(ext: Extension, model: M.Model): Promise<Uint8Array> {
   const uri = { path: `/map-${ext.files.size}.tmx` }
   ext.files.set(uri.path, await ext.pt(ext.kt())) // what the New TMX File command writes
@@ -62,9 +62,11 @@ async function theirs(ext: Extension, model: M.Model): Promise<Uint8Array> {
     return result.entity
   }
   const stopUuid = new Map(model.stations.map(s => [s.id, run('add-stop', { name: s.name, latitude: s.lat, longitude: s.lon }).uuid]))
-  const lineUuid = model.lines.map(l => run('add-line', { name: M.tmxLineName(l), color: l.color }).uuid)
-  model.lines.forEach((l, i) => l.stops.forEach((st, at) =>
-    run('add-stop-to-line', { lineUuid: lineUuid[i], stopUuid: stopUuid.get(st.stationId), afterSequence: at })))
+  for (const l of model.lines) {
+    const [first, ...rest] = l.stops
+    const lineUuid = run('add-line', { name: M.tmxLineName(l), color: l.color, initialStopUuid: first && stopUuid.get(first.stationId) }).uuid
+    rest.forEach((st, i) => run('add-stop-to-line', { lineUuid, stopUuid: stopUuid.get(st.stationId), afterSequence: i + 1 }))
+  }
   await editor.saveCustomDocument(document)
   return ext.files.get(uri.path)!
 }

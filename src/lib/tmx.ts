@@ -61,9 +61,11 @@ export function tmxFiles(model: Model, now = new Date(), uuid = () => crypto.ran
 
   // Every step below is a millisecond after the one before, in the order the extension's own flow
   // stamps them (a reader may want them increasing), the last at the moment of export
+  // the stops, then each line followed by its stops in order, as their editor makes a line: from
+  // the stop clicked first (one command creating the line and its first connection), then the rest
   const entities: [string, { uuid: string }][] = [
-    ...stops.map((s): [string, Stop] => ['stop', s]), ...lines.map((l): [string, Line] => ['line', l]),
-    ...connections.map((c): [string, Connection] => ['connection', c]),
+    ...stops.map((s): [string, Stop] => ['stop', s]),
+    ...lines.flatMap((l): [string, Line | Connection][] => [['line', l], ...connections.filter(c => c.lineUuid === l.uuid).map((c): [string, Connection] => ['connection', c])]),
   ]
   const start = now.getTime() - (entities.length + 3)
   const at = (step: number) => new Date(start + step).toISOString()
