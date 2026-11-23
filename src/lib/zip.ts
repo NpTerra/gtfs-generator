@@ -57,7 +57,8 @@ export async function createDeflated(files: ZipEntry[], date = new Date()): Prom
       entries.push({ name: folder, data: new Uint8Array(0), size: 0, crc: 0, deflated: false, dir: true })
     }
     const raw = typeof file.data === 'string' ? encoder.encode(file.data) : file.data
-    entries.push({ name: file.name, data: await deflateRaw(raw), size: raw.length, crc: crc32(raw), deflated: true, dir: false })
+    // an empty file is stored, as JSZip does
+    entries.push({ name: file.name, data: raw.length ? await deflateRaw(raw) : raw, size: raw.length, crc: crc32(raw), deflated: raw.length > 0, dir: false })
   }
   return assemble(entries, date, 'jszip')
 }
