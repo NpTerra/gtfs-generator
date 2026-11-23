@@ -65,6 +65,8 @@ The built `dist/` must be served over http (ES modules don't load from `file://`
 
 `tmx-extension.test.ts` builds the same maps in the course's Transport Map Editor, through the commands its own editor runs, and compares its saved `.tmx` with ours, down to the zip headers: only the IDs and times may differ. The extension's code isn't in this repository, so these tests are skipped unless `TMX_EXTENSION` names its `dist/extension.js` (unzip the `.vsix`), as an absolute path: `TMX_EXTENSION=/path/to/extension/dist/extension.js npm test`.
 
+CI (`.forgejo/workflows/test.yml`) runs the tests and a production build on every push and pull request. For the comparison it downloads the extension's `.vsix`, a generic package of a private organization on the Forgejo instance, with the `TMX_PACKAGE_TOKEN` secret; without the secret those tests are skipped.
+
 **Examples** (`examples/`): the *Example Models* project, as plain test-case `.json` files (exactly what Export JSON produces). They are bundled at build time, so adding one means committing the file and redeploying; browsers that already have the project see it after *Reset Example Models*.
 
 ### Hosting

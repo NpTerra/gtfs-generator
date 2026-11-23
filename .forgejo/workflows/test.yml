@@ -1,0 +1,44 @@
+# The tests and a production build, on every push and pull request.
+# With the TMX_PACKAGE_TOKEN secret set, the tests also compare our .tmx export with files the
+# course's Transport Map Editor saves (tests/tmx-extension.test.ts). The extension isn't public, so
+# its .vsix is a generic package of a private organization (a public owner would make it public);
+# it's downloaded here, and its bundle handed to the tests as TMX_EXTENSION. Without the secret
+# (e.g. on a fork), those tests are skipped and everything else still runs.
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: docker
+    container:
+      image: node:22-bookworm # the Node version the Dockerfile builds with
+    env:
+      # a new course version: upload its .vsix, update this, and check the bundle's function
+      # names in tests/tmx-extension.test.ts
+      TMX_PACKAGE: https://git.rnandor.dev/api/packages/npterra-private/generic/transport-map-editor/2026.4.4/transport-map-editor-free-2026.4.4.vsix
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: npm ci
+
+      - name: Fetch the Transport Map Editor
+        env:
+          TOKEN: ${{ secrets.TMX_PACKAGE_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "No TMX_PACKAGE_TOKEN: the comparison with the extension is skipped."
+            exit 0
+          fi
+          command -v unzip >/dev/null || { apt-get update -qq && apt-get install -y -qq unzip >/dev/null; }
+          mkdir -p /tmp/tmx
+          curl -fsSL --user "$OWNER:$TOKEN" -o /tmp/tmx/extension.vsix "$TMX_PACKAGE"
+          unzip -q -o /tmp/tmx/extension.vsix extension/dist/extension.js -d /tmp/tmx
+          echo "TMX_EXTENSION=/tmp/tmx/extension/dist/extension.js" >> "$GITHUB_ENV"
+
+      - run: npm test
+
+      - run: npm run build
