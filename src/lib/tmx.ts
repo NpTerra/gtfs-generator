@@ -5,8 +5,8 @@
 //   manifest.json, current/{stops,lines,connections}.csv, history/events.jsonl (every
 //   edit, timestamped) and snapshots of the map. The key is SHA-256 of a string built
 //   into the extension, the same for every file.
-// The history is honest: the map's stops, lines and connections are all created at the
-// moment of export, in a new archive saved once (as "New TMX File" and one save leave it), and
+// The history is honest: the map's stops, lines and connections are all created at export, one a
+// millisecond after the other, in a new archive saved once (as "New TMX File" and one save leave it), and
 // the zip is written the way the extension's JSZip writes it. The manifest has exactly its fields
 // (nothing of ours for a plagiarism check to trip over). Their editor opens and keeps
 // editing such a file like any other.
@@ -51,7 +51,6 @@ export async function toTmx(model: Model, now = new Date(), uuid = () => crypto.
 
 // what's inside a .tmx: the files of its zip
 export function tmxFiles(model: Model, now = new Date(), uuid = () => crypto.randomUUID()): zip.ZipEntry[] {
-  const time = now.toISOString()
   const stationUuid = new Map(model.stations.map(s => [s.id, uuid()]))
   const stops: Stop[] = model.stations.map(s => ({ uuid: stationUuid.get(s.id)!, name: s.name, latitude: s.lat, longitude: s.lon }))
   const lineUuid = new Map(model.lines.map(l => [l.id, uuid()]))
@@ -60,20 +59,28 @@ export function tmxFiles(model: Model, now = new Date(), uuid = () => crypto.ran
     uuid: uuid(), lineUuid: lineUuid.get(l.id)!, stopUuid: stationUuid.get(st.stationId)!, sequence: i + 1,
   })))
 
+  // Every step below is a millisecond after the one before, in the order the extension's own flow
+  // stamps them (a reader may want them increasing), the last at the moment of export
+  const entities: [string, { uuid: string }][] = [
+    ...stops.map((s): [string, Stop] => ['stop', s]), ...lines.map((l): [string, Line] => ['line', l]),
+    ...connections.map((c): [string, Connection] => ['connection', c]),
+  ]
+  const start = now.getTime() - (entities.length + 3)
+  const at = (step: number) => new Date(start + step).toISOString()
+
   // As the extension's "New TMX File" and one Ctrl+S would leave it, done for real in two steps:
-  // 1. the new, empty archive: saved at once, with an empty first snapshot
+  // 1. the new, empty archive (created at step 0): saved at once, with an empty first snapshot
   const firstArchive = uuid()
-  const empty = { snapshotUuid: uuid(), timestamp: time, eventCount: 0, eventRange: { start: 0, end: -1 } }
-  // 2. every stop, line and connection created in it (each a "create" event, all at this moment),
-  // then saved: a new archive ID with the first one before it, and a snapshot of the events since
-  const created = (entityType: string, entity: { uuid: string }) =>
-    ({ eventUuid: uuid(), archiveUuid: firstArchive, timestamp: time, entityType, entityUuid: entity.uuid, action: 'create', payload: entity })
-  const events = [...stops.map(s => created('stop', s)), ...lines.map(l => created('line', l)), ...connections.map(c => created('connection', c))]
-  const saved = { snapshotUuid: uuid(), timestamp: time, eventCount: events.length, eventRange: { start: 0, end: events.length - 1 } }
+  const empty = { snapshotUuid: uuid(), timestamp: at(1), eventCount: 0, eventRange: { start: 0, end: -1 } }
+  // 2. every stop, line and connection created in it (each a "create" event), then saved: a new
+  // archive ID with the first one before it, and a snapshot of the events since
+  const events = entities.map(([entityType, entity], i) =>
+    ({ eventUuid: uuid(), archiveUuid: firstArchive, timestamp: at(2 + i), entityType, entityUuid: entity.uuid, action: 'create', payload: entity }))
   const manifest = {
-    formatVersion: FORMAT_VERSION, archiveUuid: uuid(), previousArchiveUuids: [firstArchive], createdAt: time, savedAt: time,
-    snapshotEveryEvents: SNAPSHOT_EVERY,
+    formatVersion: FORMAT_VERSION, archiveUuid: uuid(), previousArchiveUuids: [firstArchive],
+    createdAt: at(0), savedAt: at(events.length + 2), snapshotEveryEvents: SNAPSHOT_EVERY,
   }
+  const saved = { snapshotUuid: uuid(), timestamp: at(events.length + 3), eventCount: events.length, eventRange: { start: 0, end: events.length - 1 } }
   const snapshotFiles = (snapshot: typeof saved, at: { stops: Stop[]; lines: Line[]; connections: Connection[] }): zip.ZipEntry[] => {
     const dir = `history/snapshots/${snapshot.snapshotUuid}`
     return [

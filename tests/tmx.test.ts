@@ -46,7 +46,6 @@ describe('.tmx export', () => {
     // as "New TMX File" and one save leave it: the empty archive first, then the saved one
     expect(manifest.previousArchiveUuids).toHaveLength(1)
     const [firstArchive] = manifest.previousArchiveUuids
-    expect(manifest.createdAt).toBe('2026-11-05T10:00:00.000Z')
 
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     const stops = file.text('current/stops.csv').split('\n')
@@ -63,10 +62,9 @@ describe('.tmx export', () => {
     expect(connections[0]).toEqual(['uuid', 'line_uuid', 'stop_uuid', 'sequence'])
     expect(connections.slice(1).map(r => [r[2], r[3]])).toEqual([[stopIds[0], '1'], [stopIds[1], '2'], [stopIds[2], '3']])
 
-    // every entity created once, all at the moment of export, in this one archive
+    // every entity created once, in this one archive
     const events = file.text('history/events.jsonl').trim().split('\n').map(l => JSON.parse(l))
     expect(events).toHaveLength(3 + 1 + 3)
-    expect(new Set(events.map(e => e.timestamp))).toEqual(new Set(['2026-11-05T10:00:00.000Z']))
     expect(events.every(e => e.action === 'create' && e.archiveUuid === firstArchive)).toBe(true)
     expect(events.map(e => e.entityType)).toEqual(['stop', 'stop', 'stop', 'line', 'connection', 'connection', 'connection'])
 
@@ -76,6 +74,9 @@ describe('.tmx export', () => {
       expect.objectContaining({ eventCount: 7, eventRange: { start: 0, end: 6 } }),
     ])
     expect(file.text(`history/snapshots/${index.snapshots[0].snapshotUuid}/stops.csv`)).toBe('uuid,name,latitude,longitude')
+    // the times in the order the extension's flow stamps them, a millisecond apart, the last at export
+    const times = [manifest.createdAt, index.snapshots[0].timestamp, ...events.map(e => e.timestamp), manifest.savedAt, index.snapshots[1].timestamp]
+    expect(times.map(t => Date.parse(t) - Date.parse('2026-11-05T10:00:00Z'))).toEqual([-10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0])
     expect(file.text(`history/snapshots/${index.snapshots[1].snapshotUuid}/stops.csv`)).toBe(file.text('current/stops.csv'))
     // the zip as the extension's JSZip writes it: a folder entry before each folder's files, files deflated
     expect(file.entries.filter(e => e.name.endsWith('/')).map(e => e.name.replace(/[0-9a-f-]{36}/, '<id>')))
