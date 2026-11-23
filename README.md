@@ -71,7 +71,7 @@ CI (`.forgejo/workflows/test.yml`) runs the tests and a production build on ever
 
 ### Hosting
 
-**Recommended: the included `Dockerfile`** (built for Coolify, works anywhere Docker does). It builds the editor and serves `dist/` with nginx (`deploy/nginx.conf`). In Coolify: add the repo as an application, choose *Dockerfile* as the build pack, set the port to 80.
+**Recommended: the included `Dockerfile`** (built for Coolify, works anywhere Docker does). It builds the editor and serves `dist/` with nginx (`deploy/nginx.conf`). In Coolify: add the repo as an application, choose *Dockerfile* as the build pack, set the port to 80. To redeploy only after CI passes on `main`, turn off Coolify's auto deploy and add the application's Deploy Webhook and an API token (deploy permission) as the repo secrets `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN`.
 
 Any static file server works too: run `npm run build` and serve `dist/`. The build uses relative paths, so it can live under any URL path. Serve it over https (or localhost): the storage widget's quota and *keep my data* need a secure context.
 

@@ -1,4 +1,5 @@
-# The tests and a production build, on every push and pull request.
+# The tests and a production build, on every push and pull request; a push to main that passes
+# them is deployed on Coolify (the deploy job at the end).
 # With the TMX_PACKAGE_TOKEN secret set, the tests also compare our .tmx export with files the
 # course's Transport Map Editor saves (tests/tmx-extension.test.ts). The extension isn't public, so
 # its .vsix is a generic package of a private organization (a public owner would make it public);
@@ -42,3 +43,23 @@ jobs:
       - run: npm test
 
       - run: npm run build
+
+  # Redeploys on Coolify once the tests pass on main. COOLIFY_WEBHOOK is the application's
+  # Deploy Webhook (its Webhooks tab), COOLIFY_TOKEN an API token with the deploy permission;
+  # Coolify's own auto deploy on push is off, so a failing push never goes live.
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    steps:
+      - env:
+          URL: ${{ secrets.COOLIFY_WEBHOOK }}
+          TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: |
+          if [ -z "$URL" ]; then
+            echo "No COOLIFY_WEBHOOK: not deploying."
+            exit 0
+          fi
+          curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" "$URL"
